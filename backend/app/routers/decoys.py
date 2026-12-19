@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.security import Principal, require_admin
 from app.models import Decoy
 from app.services.forge import forge_decoys, serialize_decoy, rotate_decoy
 
@@ -17,7 +18,7 @@ def list_decoys(db: Session = Depends(get_db)):
     return [serialize_decoy(d) for d in rows]
 
 @router.post("/api/forge/run")
-def run_forge(payload: ForgeRequest = ForgeRequest(), db: Session = Depends(get_db)):
+def run_forge(payload: ForgeRequest = ForgeRequest(), _: Principal = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         return forge_decoys(db, payload.count, company_profile=payload.company_profile)
     except ValueError as exc:

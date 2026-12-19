@@ -16,6 +16,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.netutil import client_ip
+from app.security import Principal, require_sensor, require_viewer
+from app.services.identity import derive_actor_id, user_agent_fingerprint
 from app.models import Decoy, Event, Node
 from app.services.sensor_pipeline.record import record_event, BENIGN_ACTORS
 
@@ -90,23 +93,23 @@ async def _record(event_type: str, payload: SensorPayload, db: Session,
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.post("/api/sensor/file")
-async def file_sensor(payload: SensorPayload, db: Session = Depends(get_db)):
+async def file_sensor(payload: SensorPayload, _: Principal = Depends(require_sensor), db: Session = Depends(get_db)):
     return await _record("file_read", payload, db, decoy_sensitive=True)
 
 
 @router.post("/api/sensor/auth")
-async def auth_sensor(payload: SensorPayload, db: Session = Depends(get_db)):
+async def auth_sensor(payload: SensorPayload, _: Principal = Depends(require_sensor), db: Session = Depends(get_db)):
     return await _record("auth_attempt", payload, db, decoy_sensitive=True, auth_event=True)
 
 
 @router.post("/api/sensor/endpoint")
-async def endpoint_sensor(payload: SensorPayload, db: Session = Depends(get_db)):
+async def endpoint_sensor(payload: SensorPayload, _: Principal = Depends(require_sensor), db: Session = Depends(get_db)):
     return await _record("endpoint_activity", payload, db,
                          decoy_sensitive=bool(payload.decoy_id or payload.token))
 
 
 @router.post("/api/sensor/touch")
-async def simulate_touch(payload: TouchPayload, db: Session = Depends(get_db)):
+async def simulate_touch(payload: TouchPayload, _: Principal = Depends(require_sensor), db: Session = Depends(get_db)):
     decoy = db.get(Decoy, payload.decoy_id)
     if decoy is None:
         raise HTTPException(status_code=404, detail="Synthetic decoy not found")
@@ -126,7 +129,7 @@ async def simulate_touch(payload: TouchPayload, db: Session = Depends(get_db)):
 
 
 @router.get("/api/events")
-def list_events(limit: int = 50, db: Session = Depends(get_db)):
+def list_events(limit: int = 50, _: Principal = Depends(require_viewer), db: Session = Depends(get_db)):
     rows = (db.query(Event).order_by(Event.timestamp.desc())
             .limit(max(1, min(limit, 200))).all())
     return [{"id": e.id, "event_type": e.event_type, "host_id": e.host_id,
@@ -224,7 +227,10 @@ async def honey_login_get(
 ):
     """Fictional admin login lure — records GET probe, serves login page or JSON telemetry."""
     host = db.query(Node).filter(Node.hostname == "WEB-01").first()
-    act = actor_id or "web-probe"
+    ip = client_ip(request)
+    ua = request.headers.get("user-agent", "")[:300]
+    act = actor_id or derive_actor_id(ip=ip)
+    real = actor_id is None
     result = None
     if host:
         result = await record_event(
@@ -235,7 +241,9 @@ async def honey_login_get(
             action="open_honey_admin_page",
             credential_used=False, breadcrumb_step=1,
             benign=False,
-            metadata={"sensor": "honey_admin_get", "scenario": "web-lure-demo", "force_alert": True},
+            metadata={"sensor": "honey_admin_get", "scenario": "web-lure-demo", "force_alert": True,
+                      **({"source": "honey_endpoint", "simulated": False, "path": "/admin", "source_ip": ip,
+                          "user_agent": ua, "ua_fingerprint": user_agent_fingerprint(ua)} if real else {})},
             simulated_timestamp=None,
             db=db, decoy_sensitive=True, auth_event=False,
         )
@@ -252,9 +260,10 @@ async def honey_login_get(
 
 @router.post("/admin", response_class=HTMLResponse, include_in_schema=False)
 async def honey_login_post(
+    request: Request,
     username: str = Form(...),
     password: str = Form(...),
-    actor_id: str = Form(default="honey-login-actor"),
+    actor_id: str | None = Form(default=None),
     db: Session = Depends(get_db),
 ):
     """
@@ -269,6 +278,12 @@ async def honey_login_post(
     if host is None:
         return HTMLResponse("<p>Fictional host WEB-01 not seeded.</p>", status_code=503)
 
+    ip = client_ip(request)
+    ua = request.headers.get("user-agent", "")[:300]
+    real = actor_id is None  # no explicit demo actor -> a genuine visitor: attribute by connection
+    actor_id = actor_id or derive_actor_id(ip=ip)
+    real_meta = ({"source": "honey_endpoint", "simulated": False, "path": "/admin", "source_ip": ip,
+                  "user_agent": ua, "ua_fingerprint": user_agent_fingerprint(ua)} if real else {})
     is_benign_actor = actor_id in BENIGN_ACTORS
     matched_decoy = _match_credential(username, password, db)
 
@@ -298,6 +313,7 @@ async def honey_login_post(
                 "matched_decoy_name": matched_decoy.name,
                 "username_presented": username,
                 "force_alert": True,
+                **real_meta,
             },
             simulated_timestamp=None,
             db=db, decoy_sensitive=True, auth_event=True,
@@ -327,6 +343,7 @@ async def honey_login_post(
                 "credential_match": False,
                 "username_presented": username,
                 "force_low_alert": True,
+                **real_meta,
             },
             simulated_timestamp=None,
             db=db, decoy_sensitive=True, auth_event=False,
@@ -350,20 +367,25 @@ a{color:#58a6ff}</style></head>
 # ──────────────────────────────────────────────────────────────────────────────
 
 @router.get("/backup.zip")
-async def fake_backup_endpoint(actor_id: str = "demo-web-probe", db: Session = Depends(get_db)):
+async def fake_backup_endpoint(request: Request, actor_id: str | None = None, db: Session = Depends(get_db)):
     """Fictional backup lure; returns metadata only, not an archive or real data."""
     host = db.query(Node).filter(Node.hostname == "WEB-01").first()
     if host is None:
         raise HTTPException(status_code=404, detail="Synthetic WEB-01 host is not seeded")
+    ip = client_ip(request)
+    ua = request.headers.get("user-agent", "")[:300]
+    real = actor_id is None
     result = await record_event(
         event_type="endpoint_activity",
-        actor_id=actor_id,
+        actor_id=actor_id or derive_actor_id(ip=ip),
         host_id=host.id,
         decoy_id=None, token=None,
         action="request_fake_backup_archive",
         credential_used=False, breadcrumb_step=1,
         benign=False,
-        metadata={"sensor": "fake_backup_endpoint", "scenario": "web-lure-demo", "force_alert": True},
+        metadata={"sensor": "fake_backup_endpoint", "scenario": "web-lure-demo", "force_alert": True,
+                  **({"source": "honey_endpoint", "simulated": False, "path": "/backup.zip", "source_ip": ip,
+                      "user_agent": ua, "ua_fingerprint": user_agent_fingerprint(ua)} if real else {})},
         simulated_timestamp=None,
         db=db, decoy_sensitive=True, auth_event=False,
     )

@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Server,
 } from 'lucide-react'
+import { withToken } from '../../services/auth'
 
 const API = import.meta.env.VITE_API_BASE_URL ?? ''
 const WS = (
@@ -61,7 +62,7 @@ export function IntruderPlay() {
   const [discoveredCreds, setDiscoveredCreds] = useState<DiscoveredCred[]>([])
 
   useEffect(() => {
-    const ws = new WebSocket(`${WS}/ws/alerts`)
+    const ws = new WebSocket(withToken(`${WS}/ws/alerts`))
     ws.onmessage = (e) => {
       try {
         const d = JSON.parse(e.data)

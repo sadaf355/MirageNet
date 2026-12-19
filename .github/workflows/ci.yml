@@ -1,0 +1,244 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Unit and API tests
+        working-directory: backend
+        env: { PYTHONPATH: ".:.." }
+        run: pytest -q
+      - name: Smoke test
+        working-directory: backend
+        env: { PYTHONPATH: ".:.." }
+        run: python scripts/smoke_test.py
+      - name: ATT&CK regression harness
+        working-directory: backend
+        run: python scripts/eval_attack_map.py --sessions 300
+      - name: Measure evaluation & decoy enticement pass rate
+        working-directory: backend
+        env: { PYTHONPATH: ".:.." }
+        run: |
+          python - <<'PY' > eval_ci_results.json
+          import json
+          from fastapi.testclient import TestClient
+          from app.main import app
+
+          with TestClient(app) as client:
+              for sc in ("insider-data-theft", "credential-lateral-movement", "slow-scan-theft", "benign-backup-noise"):
+                  r = client.post(f"/api/scenarios/{sc}/run")
+                  assert r.status_code == 200, r.text
+              ev = client.get("/api/eval").json()
+          print(json.dumps(ev, indent=2))
+          PY
+          python - <<'PY'
+          import json, os
+          ev = json.load(open("eval_ci_results.json"))
+          m = ev["measured"]
+          lines = [
+              "### MirageNet Evaluation & Enticement Results (Linux CI)",
+              f"- **Detection rate**: {m['mean_observed_detection_rate']}",
+              f"- **Timeline step F1**: {m['timeline_step_f1']}",
+              f"- **Benign high-severity alerts**: {m['benign_high_severity_alerts']}",
+              f"- **Decoy enticement top-10 pass rate**: {m['enticement_top10_pass_rate']}",
+              "",
+              "| Scenario | Ground Truth | Detection Rate | Timeline F1 | FP Events | Missed Events |",
+              "| --- | --- | --- | --- | --- | --- |",
+          ]
+          for s in ev["scenario_results"]:
+              lines.append(f"| {s['scenario']} | {s['ground_truth']} | {s['detection_rate']} | {s['timeline_step_f1']} | {s['false_positive_events']} | {s['missed_positive_events']} |")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          PY
+      - name: Upload evaluation results artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-ci-results
+          path: backend/eval_ci_results.json
+      - name: Dependency audit
+        run: pip-audit -r backend/requirements.txt --progress-spinner off
+  backend-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: miragenet
+          POSTGRES_PASSWORD: miragenet_test_pw
+          POSTGRES_DB: miragenet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Alembic upgrade head
+        working-directory: backend
+        env:
+          PYTHONPATH: ".:.."
+          DATABASE_URL: postgresql+psycopg://miragenet:miragenet_test_pw@localhost:5432/miragenet_test
+        run: alembic upgrade head
+      - name: Full pytest suite on Postgres 16
+        working-directory: backend
+        env:
+          PYTHONPATH: ".:.."
+          DATABASE_URL: postgresql+psycopg://miragenet:miragenet_test_pw@localhost:5432/miragenet_test
+          AUTO_CREATE_TABLES: "false"
+        run: pytest -q
+  ubuntu-sensor-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
+      - run: pip install -r backend/requirements-dev.txt
+      - name: Start API, run agent, exercise canary/honey/lure and deduplication
+        env:
+          PYTHONPATH: "backend:."
+          DATABASE_URL: "sqlite:///./ci_sensor_e2e.db"
+        run: |
+          python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 &
+          API_PID=$!
+          trap 'kill $API_PID ${AGENT_PID:-} 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/api/ready >/dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -sf http://127.0.0.1:8000/api/ready >/dev/null
+
+          # Create host-bound API key for ws-01
+          KEY=$(python -c '
+          import json, urllib.request
+          req = urllib.request.Request("http://127.0.0.1:8000/api/auth/api-keys",
+              data=json.dumps({"name": "ci-agent", "host_id": "ws-01"}).encode(),
+              headers={"Content-Type": "application/json"}, method="POST")
+          print(json.loads(urllib.request.urlopen(req).read())["api_key"])
+          ')
+
+          TMPDIR=$(mktemp -d)
+          python agent/miragenet_agent.py --server http://127.0.0.1:8000 --api-key "$KEY" --root "$TMPDIR" plant
+          python agent/miragenet_agent.py --server http://127.0.0.1:8000 --api-key "$KEY" --root "$TMPDIR" run &
+          AGENT_PID=$!
+          sleep 3
+
+          # Cat a planted decoy file and wait for agent to flush
+          PLANTED=$(find "$TMPDIR" -type f ! -name ".miragenet_state.json" | head -n 1)
+          test -n "$PLANTED"
+          cat "$PLANTED" >/dev/null
+          sleep 2
+
+          # Exercise canary, honey account, GET /.env, and repeat-hit deduplication
+          AGENT_KEY="$KEY" python - <<'PY'
+          import json, os, time, urllib.request
+
+          API = "http://127.0.0.1:8000"
+          KEY = os.environ["AGENT_KEY"]
+
+          def req(method, path, body=None, headers=None):
+              hdrs = dict(headers or {})
+              data = None
+              if body is not None:
+                  data = json.dumps(body).encode()
+                  hdrs.setdefault("Content-Type", "application/json")
+              r = urllib.request.Request(f"{API}{path}", data=data, headers=hdrs, method=method)
+              with urllib.request.urlopen(r, timeout=10) as resp:
+                  return resp.status, resp.read()
+
+          # 1. Assert agent alert
+          _, raw = req("GET", "/api/alerts?limit=50")
+          alerts = json.loads(raw)
+          assert any((a.get("evidence") or {}).get("source") == "agent" for a in alerts), f"no agent alert in {alerts}"
+
+          # 2. Canary + repeat hit deduplication
+          _, raw = req("POST", "/api/canary", {"label": "ci-canary", "kind": "url", "host_id": "web-01"})
+          canary = json.loads(raw)
+          req("GET", f"/c/{canary['token']}")
+          req("GET", f"/c/{canary['token']}")
+          _, raw = req("GET", "/api/alerts?limit=50")
+          canary_alerts = [a for a in json.loads(raw) if (a.get("evidence") or {}).get("source") == "canary"]
+          assert len(canary_alerts) == 1, f"expected 1 deduplicated canary alert, got {len(canary_alerts)}"
+          assert (canary_alerts[0].get("evidence") or {}).get("repeat_count", 1) >= 2
+
+          # 3. Honey account
+          req("POST", "/api/honey-accounts", {"username": "ci_honey_svc", "service": "ssh", "host_id": "web-01"})
+          _, raw = req("POST", "/api/sensor/honey-account",
+                       {"username": "ci_honey_svc", "service": "ssh", "success": False, "source_ip": "198.51.100.77"},
+                       headers={"X-API-Key": KEY})
+          assert json.loads(raw).get("matched") is True
+          _, raw = req("GET", "/api/alerts?limit=50")
+          assert any((a.get("evidence") or {}).get("source") == "honey_account" for a in json.loads(raw))
+
+          # 4. GET /.env + repeat hit deduplication
+          req("GET", "/.env")
+          req("GET", "/.env")
+          _, raw = req("GET", "/api/alerts?limit=50")
+          env_alerts = [a for a in json.loads(raw) if (a.get("evidence") or {}).get("source") == "honey_endpoint"]
+          assert len(env_alerts) == 1, f"expected 1 deduplicated /.env alert, got {len(env_alerts)}"
+          assert (env_alerts[0].get("evidence") or {}).get("repeat_count", 1) >= 2
+          print("ubuntu-sensor-e2e: all assertions passed")
+          PY
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm audit --audit-level=high --omit=dev
+        working-directory: frontend
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pip install -r backend/requirements-dev.txt
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Run Playwright E2E suite
+        env:
+          PYTHONPATH: "backend:."
+          DATABASE_URL: "sqlite:///./ci_e2e.db"
+        run: |
+          python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 &
+          API_PID=$!
+          npm --prefix frontend run dev -- --port 5173 >/dev/null 2>&1 &
+          FE_PID=$!
+          trap 'kill $API_PID $FE_PID 2>/dev/null || true' EXIT
+          for url in http://127.0.0.1:8000/api/ready http://127.0.0.1:5173; do
+            for i in $(seq 1 40); do
+              if curl -sf "$url" >/dev/null; then break; fi
+              sleep 0.5
+            done
+            curl -sf "$url" >/dev/null
+          done
+          npm --prefix frontend run e2e
+  docker:
+    runs-on: ubuntu-latest
+    needs: [backend, backend-postgres, frontend, ubuntu-sensor-e2e, e2e]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t miragenet-api .
+      - run: docker build -t miragenet-web frontend

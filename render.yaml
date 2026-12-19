@@ -1,21 +1,21 @@
+# Render (free web service) + Neon Postgres + Vercel frontend. Set every sync:false value in the Render dashboard.
 services:
   - type: web
     name: miragenet-backend
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    plan: free
-    region: oregon
+    healthCheckPath: /api/ready
     envVars:
-      - key: PORT
-        value: 10000
-      - key: DATABASE_URL
-        value: sqlite:////var/data/miragenet.db
-      - key: CORS_ORIGINS
-        value: "*"
-      - key: ADAPTION_API_KEY
-        sync: false
-    disk:
-      name: miragenet-data
-      mountPath: /var/data
-      sizeGB: 1
+      - { key: APP_ENV, value: production }
+      - { key: AUTO_CREATE_TABLES, value: "false" }
+      - { key: LOG_JSON, value: "true" }
+      - { key: TRUSTED_PROXY_COUNT, value: "1" }
+      - { key: SECRET_KEY, generateValue: true }
+      - { key: DATABASE_URL, sync: false }      # Neon connection string, e.g. postgresql://user:pass@ep-xxx.neon.tech/db?sslmode=require
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: DEMO_PASSWORD, sync: false }     # optional: enables the one-click public analyst demo
+      - { key: CORS_ORIGINS, sync: false }      # https://<your-app>.vercel.app
+      - { key: PUBLIC_BASE_URL, sync: false }   # https://<your-service>.onrender.com
+      - { key: ADAPTION_API_KEY, sync: false }

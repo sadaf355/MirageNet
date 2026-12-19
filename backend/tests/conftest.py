@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from app.main import app
+from app.main import app, limiters
 
 @pytest.fixture(autouse=True)
 def ensure_app_lifespan():
@@ -15,3 +15,10 @@ from fastapi.testclient import TestClient
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiters():
+    for limiter in limiters.values():
+        limiter.reset()
+    yield

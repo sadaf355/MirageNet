@@ -109,17 +109,8 @@ def _build_story(events, db):
                                 "basis": "topology_shortest_path_inference",
                                 "evidence_event_ids": sorted(set(graph_edges.get(key, {}).get("evidence_event_ids", []) + [event.id]))}
 
-    technique_rules = [
-        ("T1083", "File and Directory Discovery", lambda e: e.event_type in {"file_enumeration"} or (e.event_type == "file_read" and (e.evidence or {}).get("action") == "enumerate")),
-        ("T1005", "Data from Local System", lambda e: e.event_type == "file_read" and (e.evidence or {}).get("action") in {"read", "copy"}),
-        ("T1552.001", "Credentials In Files", lambda e: e.event_type == "file_read" and ("credential" in str((e.evidence or {}).get("decoy_type", "")).lower() or "credential" in str((e.evidence or {}).get("decoy_name", "")).lower())),
-        ("T1078", "Valid Accounts", lambda e: e.event_type == "auth_attempt" and bool((e.evidence or {}).get("credential_evidence"))),
-        ("T1021.002", "SMB/Windows Admin Shares", lambda e: e.event_type == "simulated_smb"),
-        ("T1021.004", "SSH", lambda e: e.event_type == "simulated_ssh"),
-        ("T1213", "Data from Information Repositories", lambda e: e.event_type == "database_query"),
-        ("T1074", "Data Staged", lambda e: e.event_type == "bulk_copy"),
-        ("T1041", "Exfiltration Over C2 Channel", lambda e: e.event_type == "simulated_upload"),
-    ]
+    from app.services.attack_map import RULES_RECONSTRUCT, as_event_rules
+    technique_rules = as_event_rules(RULES_RECONSTRUCT)
     techniques = {}
     for event in events:
         for technique_id, name, predicate in technique_rules:

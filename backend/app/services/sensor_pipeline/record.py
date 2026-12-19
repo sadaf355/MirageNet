@@ -9,7 +9,11 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session as DBSession
 
+from app.config import settings
 from app.models import Alert, Decoy, Event, Node, Session as ActorSession
+from app.observability import metrics
+from app.services.allowlist import find_allowlist_match
+from app.services.scoring_config import get_scoring_config
 from app.services.sensor_pipeline.correlate import correlate_session
 from app.services.sensor_pipeline.score import score_event
 from app.services.sensor_pipeline.sensors import edge_evidence
@@ -61,7 +65,8 @@ async def record_event(
 
     actor_session, is_new_actor, stitched_by_credential = correlate_session(
         db, actor_id, now, token=token,
-        credential_signal=bool(credential_used or auth_event))
+        credential_signal=bool(credential_used or auth_event),
+        window_minutes=settings.session_window_minutes)
 
     touched_tokens: set[str] = set()
     for ev in db.query(Event).filter(Event.actor_id == actor_id).all():
@@ -80,9 +85,14 @@ async def record_event(
             if prior_evidence.get("breadcrumb_chain_id") == chain_id:
                 prior_chain_steps.add(prior_evidence.get("breadcrumb_step"))
 
-    is_benign = benign or actor_id in BENIGN_ACTORS
+    # Phase 12: allow-list (actor / IP / CIDR / user / user-agent / process) plus tunable scoring.
+    allow_match = find_allowlist_match(
+        db, actor_id=actor_id, ip=metadata.get("source_ip"), user=metadata.get("user"),
+        user_agent=metadata.get("user_agent"), process=metadata.get("process"), now=now)
+    is_benign = benign or actor_id in BENIGN_ACTORS or allow_match is not None
+    weights = get_scoring_config(db)
     score = score_event(decoy, decoy_sensitive, is_new_actor, credential_used,
-                        auth_event, breadcrumb_step, prior_chain_steps, chain_id, is_benign)
+                        auth_event, breadcrumb_step, prior_chain_steps, chain_id, is_benign, weights=weights)
     D, N, U, P = score["D"], score["N"], score["U"], score["P"]
     confidence, severity = score["confidence"], score["severity"]
 
@@ -107,11 +117,17 @@ async def record_event(
         "recommended_next_action": "Review this session timeline and validate the synthetic credential-use evidence; do not take real-world action.",
         "token_reuse_detected": token_reuse,
         "original_decoy_host": decoy.host_id if token_reuse and decoy else None,
-        "score_formula": "0.35D + 0.25N + 0.20U + 0.20P - 0.40Ib",
+        "score_formula": (f"{weights['w_decoy']:.2f}D + {weights['w_novelty']:.2f}N + {weights['w_credential']:.2f}U"
+                          f" + {weights['w_progress']:.2f}P - {weights['benign_penalty']:.2f}Ib"),
+        "weights_used": weights,
+        "allowlist_match": allow_match,
+        "source_ip": metadata.get("source_ip"),
+        "user_agent": metadata.get("user_agent"),
         "metadata": metadata,
         "session_id": actor_session.id,
         "session_stitched_by_credential_or_token": stitched_by_credential,
-        "simulated": True,
+        "simulated": metadata.get("simulated", True),
+        "source": metadata.get("source", "simulator"),
         "scenario": metadata.get("scenario"),
         "run_id": metadata.get("run_id"),
         "step_index": metadata.get("step_index"),
@@ -176,6 +192,7 @@ async def record_event(
             token_reuse=token_reuse,
             is_benign=is_benign,
             run_id=metadata.get("run_id"),
+            rotate_threshold=weights["rotate_threshold"],
         )
         if rotation:
             evidence["auto_rotation"] = rotation
@@ -211,6 +228,23 @@ async def record_event(
             "incident_id": related_incident.id if related_incident else None,
             "evidence": alert.evidence,
         }
-        await alert_stream.publish({"type": "alert", "alert": response["alert"]})
+        response["alert"]["deduplicated"] = bool(getattr(alert, "deduplicated", False))
+        await alert_stream.publish({"type": "alert_update" if response["alert"]["deduplicated"] else "alert",
+                                    "alert": response["alert"]})
+        metrics.inc("miragenet_alerts_total", {"severity": alert.severity, "deduplicated": str(response["alert"]["deduplicated"]).lower()})
+        if alert.severity == "high" and not is_benign:
+            from app.services.notifications import dispatch_alert_async, get_notification_config
+            dispatch_alert_async(get_notification_config(db), {
+                "id": alert.id,
+                "title": alert.title,
+                "severity": alert.severity,
+                "confidence": alert.confidence,
+                "host_id": alert.host_id,
+                "actor": actor_id,
+                "timestamp": now.isoformat(),
+                "incident_id": related_incident.id if related_incident else None,
+                "source": metadata.get("source", "simulator"),
+            })
+    metrics.inc("miragenet_events_total", {"type": event_type, "source": str(metadata.get("source", "simulator"))})
     await alert_stream.publish({"type": "event", "event": response["event"]})
     return response
