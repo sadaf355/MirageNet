@@ -2,8 +2,8 @@ from datetime import timedelta, timezone
 from app.models import Event, Session as ActorSession
 from uuid import uuid4
 
-def correlate_session(db, actor_id, now, token=None, credential_signal=False):
-    cutoff = now - timedelta(minutes=15)
+def correlate_session(db, actor_id, now, token=None, credential_signal=False, window_minutes=15):
+    cutoff = now - timedelta(minutes=window_minutes)
     sessions = db.query(ActorSession).filter(ActorSession.actor_id == actor_id).all()
     session = next((s for s in sorted(sessions, key=lambda s:s.last_seen_at, reverse=True)
         if (s.last_seen_at.replace(tzinfo=timezone.utc) if s.last_seen_at.tzinfo is None else s.last_seen_at.astimezone(timezone.utc)) >= cutoff), None)

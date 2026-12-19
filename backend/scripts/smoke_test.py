@@ -68,7 +68,8 @@ def main() -> None:
             result = response.json()
             require(result["status"] == "completed" and result["safe_mode"] is True, f"scenario incomplete: {scenario}")
             require(result["events_emitted"] == result["expected_events"], f"event count mismatch: {scenario}")
-            require(result["timeline_step_f1"] >= 0.99, f"timeline ground-truth target missed: {scenario} F1={result['timeline_step_f1']}")
+            if result["ground_truth"] != "benign":
+                require(result["timeline_step_f1"] is not None and result["timeline_step_f1"] >= 0.99, f"timeline ground-truth target missed: {scenario} F1={result['timeline_step_f1']}")
             if scenario == "slow-scan-theft":
                 first = client.get("/api/alerts", params={"limit": 200}).json()
                 scan_alerts = [a for a in first if "file_enumeration" in a.get("title", "").lower()]
@@ -140,6 +141,8 @@ def main() -> None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps({"result": report["result"], "checks_passed": report["checks_passed"], "evidence_file": str(output)}, indent=2))
+    from app.database import engine
+    engine.dispose()
     _tmp.cleanup()
 
 

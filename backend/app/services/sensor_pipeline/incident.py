@@ -31,7 +31,8 @@ def attach_event_to_incident(db, session_id, run_id, event, alert, severity):
             if not any(e.get('source') == edge.get('source') and e.get('target') == edge.get('target') and e.get('evidence_type') == edge.get('evidence_type') for e in edges): edges.append(edge)
     # Credential scenario mappings are tied to persisted event evidence.
     techniques = list(story.get('attack_techniques', []))
-    rules = [("T1552.001","Credentials In Files",lambda e:e.event_type=="file_read" and "credential" in str((e.evidence or {}).get("decoy_type","")).lower()),("T1078","Valid Accounts",lambda e:e.event_type=="auth_attempt" or bool((e.evidence or {}).get("credential_evidence")),),("T1021.004","SSH",lambda e:e.event_type=="simulated_ssh")]
+    from app.services.attack_map import RULES_SESSION, as_event_rules
+    rules = as_event_rules(RULES_SESSION)
     for ev in db.query(Event).filter(Event.id.in_(event_ids)).all():
         for tid,name,predicate in rules:
             if predicate(ev):

@@ -11,3 +11,7 @@ coverage/
 .pytest_cache/
 .DS_Store
 *.tsbuildinfo
+.env.production
+*.db
+test-results/
+playwright-report/

@@ -1,28 +1,17 @@
-version: '3.8'
-
+# Local development: demo mode (no login), SQLite. For a production-style stack use docker-compose.prod.yml.
 services:
   backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-    ports:
-      - "8000:8000"
+    build: { context: ., dockerfile: Dockerfile }
+    ports: ["8000:8000"]
     environment:
-      - PORT=8000
-      - DATABASE_URL=sqlite:////app/data/miragenet.db
-      - CORS_ORIGINS=*
-      - ADAPTION_API_KEY=${ADAPTION_API_KEY:-}
-    volumes:
-      - backend-data:/app/data
-
+      APP_ENV: development
+      DATABASE_URL: sqlite:////var/data/miragenet.db
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      ADAPTION_API_KEY: ${ADAPTION_API_KEY:-}
+    volumes: [backend-data:/var/data]
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    ports:
-      - "5173:80"
-    depends_on:
-      - backend
-
+    build: { context: ./frontend, dockerfile: Dockerfile }
+    ports: ["5173:80"]
+    depends_on: [backend]
 volumes:
   backend-data:

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.database import get_db
+from app.security import Principal, require_admin
 from app.models import Decoy
 from app.services.adaption_integration import status, generate_decoys, generate_sessions, build_cache
 from app.services.forge import forge_decoys
@@ -19,7 +20,7 @@ def adaption_status():
     return status()
 
 @router.post("/generate-decoys")
-def run_adaption_decoys(payload: GenerateRequest = GenerateRequest(), db: Session = Depends(get_db)):
+def run_adaption_decoys(payload: GenerateRequest = GenerateRequest(), _: Principal = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         result = generate_decoys(payload.rows)
         retained = int(result.get("retained", result.get("retained_rows", 0)))
@@ -40,14 +41,14 @@ def run_adaption_decoys(payload: GenerateRequest = GenerateRequest(), db: Sessio
         raise HTTPException(status_code=502, detail=f"Adaption generation failed: {exc}") from exc
 
 @router.post("/generate-sessions")
-def run_adaption_sessions(payload: SessionRequest = SessionRequest()):
+def run_adaption_sessions(payload: SessionRequest = SessionRequest(), _: Principal = Depends(require_admin)):
     try:
         return generate_sessions(payload.rows)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Adaption session generation failed: {exc}") from exc
 
 @router.post("/build-cache")
-def rebuild_cache():
+def rebuild_cache(_: Principal = Depends(require_admin)):
     try:
         return build_cache(generated_limit=200, threshold=0.85)
     except Exception as exc:

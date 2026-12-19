@@ -4,7 +4,7 @@ import {
   Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, ChevronDown,
   CircleHelp, Command, Database, FileSearch, Fingerprint, Gauge, GitBranch,
   LayoutDashboard, LockKeyhole, Network as NetworkIcon, Radio, Search, Settings2,
-  Shield, ShieldAlert, Sparkles, TerminalSquare
+  RadioTower, Shield, ShieldAlert, Sparkles, TerminalSquare
 } from 'lucide-react'
 import { api, type Alert, type Host, type Network, type Overview } from '../services/api'
 import { NetworkCanvas } from '../features/network/NetworkCanvas'
@@ -13,9 +13,12 @@ import { LiveAlerts } from '../features/alerts/LiveAlerts'
 import { Incidents } from '../features/incidents/Incidents'
 import { EvaluationLab } from '../features/evaluation/EvaluationLab'
 import { IntruderPlay } from '../features/play/IntruderPlay'
+import { UserMenu } from '../features/auth/LoginGate'
+import { withToken } from '../services/auth'
+const SensorsPage = lazy(() => import('../features/sensors/SensorsPage'))
 const WelcomeSplash = lazy(() => import('../features/hero/WelcomeSplash'))
 
-type Page = 'Overview' | 'Live Network' | 'Decoy Lab' | 'Live Alerts' | 'Incidents' | 'Intruder Play' | 'Evaluation Lab' | 'Settings'
+type Page = 'Overview' | 'Live Network' | 'Decoy Lab' | 'Live Alerts' | 'Incidents' | 'Intruder Play' | 'Evaluation Lab' | 'Sensors' | 'Settings'
 const nav: {label: Page; icon: typeof LayoutDashboard; tag?: string}[] = [
   {label:'Overview',icon:LayoutDashboard},
   {label:'Live Network',icon:NetworkIcon},
@@ -24,6 +27,7 @@ const nav: {label: Page; icon: typeof LayoutDashboard; tag?: string}[] = [
   {label:'Incidents',icon:FileSearch},
   {label:'Intruder Play',icon:TerminalSquare,tag:'LAB'},
   {label:'Evaluation Lab',icon:Gauge},
+  {label:'Sensors',icon:RadioTower,tag:'LIVE'},
   {label:'Settings',icon:Settings2},
 ]
 const fallbackOverview: Overview = {hosts_online:0,hosts_total:7,decoys_deployed:0,decoys_total:0,open_alerts:0,active_incidents:0,detection_rate:null,system_status:'connecting',environment:'SIMULATION'}
@@ -75,11 +79,12 @@ export default function App() {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const defaultWs = `${protocol}//${window.location.host}`
     const wsBase = (import.meta.env.VITE_WS_BASE_URL ?? defaultWs).replace(/\/$/, '')
-    const socket = new WebSocket(`${wsBase}/ws/alerts`)
+    const socket = new WebSocket(withToken(`${wsBase}/ws/alerts`))
     socket.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data)
         if (payload.type === 'alert' && payload.alert) setAlerts((prev) => [payload.alert as Alert, ...prev].slice(0, 25))
+        else if (payload.type === 'alert_update' && payload.alert) setAlerts((prev) => prev.map((x) => x.id === payload.alert.id ? payload.alert as Alert : x))
       } catch { /* Ignore malformed messages from the stream. */ }
     }
     return () => socket.close()
@@ -97,7 +102,7 @@ export default function App() {
       <div className="sidebar-bottom"><div className="system-card"><div className="system-card-head"><span className={`status-dot ${apiState==='online'?'good':apiState==='offline'?'bad':'pending'}`}/><span>API CONNECTION</span><strong>{apiState.toUpperCase()}</strong></div><p>{apiState==='online'?'Backend responding normally':apiState==='offline'?'Start the FastAPI server':'Checking local service…'}</p><div className="system-line"><span>Environment</span><b>SIMULATED</b></div><div className="system-line"><span>Telemetry</span><b>LOCAL ONLY</b></div></div><button className="nav-item bottom-item" onClick={()=>setPage('Evaluation Lab')}><Settings2 size={17}/><span>System settings</span></button><div className="profile"><div className="avatar">OL</div><div className="profile-copy"><strong>Operator Local</strong><span>Security analyst</span></div><CircleHelp size={16} className="muted-icon"/></div></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="breadcrumbs"><span>MirageNet</span><span className="crumb-slash">/</span><strong>{page}</strong></div><div className="topbar-right"><div className="env-pill"><span className="status-dot good"/>SANDBOX ENVIRONMENT</div><div className="topbar-divider"/><button className="icon-button" aria-label="Notifications" onClick={()=>setPage('Live Alerts')}><Bell size={17}/>{alerts.length>0&&<i/>}</button><div className="top-avatar">OL</div></div></header>
+      <header className="topbar"><div className="breadcrumbs"><span>MirageNet</span><span className="crumb-slash">/</span><strong>{page}</strong></div><div className="topbar-right"><div className="env-pill"><span className="status-dot good"/>SANDBOX ENVIRONMENT</div><div className="topbar-divider"/><button className="icon-button" aria-label="Notifications" onClick={()=>setPage('Live Alerts')}><Bell size={17}/>{alerts.length>0&&<i/>}</button><UserMenu /><div className="top-avatar">OL</div></div></header>
       <div className="content">
         {demoBusy && <div className="demo-progress"><span className="status-dot good"/> FULL DEMO IN PROGRESS <strong>{demoStep}</strong></div>}
         {demoMessage && <div className="demo-message">{demoMessage}</div>}
@@ -110,6 +115,7 @@ export default function App() {
         {page==='Incidents' && <Incidents />}
         {page==='Intruder Play' && <IntruderPlay />}
         {page==='Evaluation Lab' && <EvaluationLab />}
+        {page==='Sensors' && <Suspense fallback={<div className="panel">Loading sensors…</div>}><SensorsPage /></Suspense>}
         {page==='Settings' && <SettingsPage apiState={apiState} lastUpdated={lastUpdated} overview={overview} />}</motion.div></AnimatePresence>
         <footer className="footer"><span> MIRAGENET <i>●</i> BUILD 0.5.0 · PHASE 5 EVALUATION</span><span><LockKeyhole size={12}/> SYNTHETIC DATA ONLY</span></footer>
       </div>
@@ -121,12 +127,12 @@ function PanelTitle({icon:Icon,title,subtitle,action}:{icon:typeof Activity;titl
   return <div className="panel-title"><div className="panel-title-icon"><Icon size={17}/></div><div className="panel-title-copy"><h2>{title}</h2><p>{subtitle}</p></div>{action&&<button className="text-action">{action} <ArrowUpRight size={13}/></button>}</div>
 }
 function OverviewPage({overview,network,alerts,onNavigate}:{overview:Overview;network:Network|null;alerts:Alert[];onNavigate:(p:Page)=>void}) {
-  const stats=[{label:'HOSTS ONLINE',value:`${overview.hosts_online}/${overview.hosts_total||7}`,icon:NetworkIcon,trend:'Network footprint',color:'mint',note:'All seeded hosts monitored'},{label:'ACTIVE DECOYS',value:String(overview.decoys_deployed),icon:Fingerprint,trend:'Deception coverage',color:'blue',note:'Synthetic decoys in inventory'},{label:'OPEN ALERTS',value:String(overview.open_alerts),icon:ShieldAlert,trend:'Sensor pipeline active',color:'red',note:'Awaiting simulated touches'},{label:'ACTIVE INCIDENTS',value:String(overview.active_incidents),icon:GitBranch,trend:'Session-correlated',color:'amber',note:'No incident runs yet'}]
+  const stats=[{label:'HOSTS ONLINE',value:`${overview.hosts_online}/${overview.hosts_total||7}`,icon:NetworkIcon,trend:'Network footprint',color:'mint',note:'All seeded hosts monitored'},{label:'ACTIVE DECOYS',value:String(overview.decoys_deployed),icon:Fingerprint,trend:'Deception coverage',color:'blue',note:'Synthetic decoys in inventory'},{label:'OPEN ALERTS',value:String(overview.open_alerts),icon:ShieldAlert,trend:'Sensor pipeline active',color:'red',note:overview.open_alerts>0?'Awaiting analyst triage':'No open alerts'},{label:'ACTIVE INCIDENTS',value:String(overview.active_incidents),icon:GitBranch,trend:'Session-correlated',color:'amber',note:overview.active_incidents>0?'Correlated from sensor sessions':'No incidents yet'}]
   return <>
     <div className="stat-grid">{stats.map((s,i)=><div className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><div className={`stat-icon ${s.color}`}><s.icon size={16}/></div></div><div className="stat-value">{s.value}</div><div className="stat-foot"><span className={`trend ${i===0?'positive':''}`}>{i===0?<ArrowUpRight size={13}/>:<ArrowDownRight size={13}/>} {s.trend}</span><span className="stat-note">{s.note}</span></div><div className={`stat-accent ${s.color}`}/></div>)}</div>
     <div className="overview-grid"><section className="panel topology-card"><PanelTitle icon={NetworkIcon} title="Network topology" subtitle="Trust paths across the simulated enterprise" action="Explore network"/><div className="mini-network"><NetworkCanvas network={network} compact onOpen={()=>onNavigate('Live Network')}/></div><div className="topology-foot"><div className="topology-meta"><span className="status-dot good"/> {network?.nodes.length??7} hosts online</div><button className="link-button" onClick={()=>onNavigate('Live Network')}>Open topology <ArrowUpRight size={13}/></button></div></section>
-      <section className="panel posture-card"><PanelTitle icon={Activity} title="Environment status" subtitle="Service health and readiness"/><div className="readiness-score"><div className="readiness-ring"><div><strong>{overview.hosts_total?Math.round(overview.hosts_online/overview.hosts_total*100):0}%</strong><span>HOST READY</span></div></div><div className="readiness-copy"><strong>Simulation foundation online</strong><p>The local API, synthetic sensors, event persistence, and live alert stream are available.</p><span className="ready-label"><span className="status-dot good"/> Core services available</span></div></div><div className="service-list"><ServiceLine label="API & persistence" state="ONLINE"/><ServiceLine label="Network model" state={network?'READY':'WAITING'}/><ServiceLine label="Decoy forge" state="PHASE 2"/><ServiceLine label="Detection engine" state="ONLINE"/></div></section></div>
-    <div className="lower-grid"><section className="panel alerts-preview"><PanelTitle icon={AlertTriangle} title="Recent signals" subtitle="Latest backend-recorded alerts" action="View all"/>{alerts.length===0?<EmptyState title="Quiet by design" body="The alert list is empty until simulated sensors are implemented. No sample threat activity is being presented as real telemetry."/>:<div className="alerts-list">{alerts.slice(0,4).map(a=><div className="alert-row" key={a.id}><span className={`severity-mark ${severityColor(a.severity)}`}/><div className="alert-copy"><strong>{a.title}</strong><span>{a.host_id??'Unknown host'} · {formatTime(a.timestamp)}</span></div><span className={`severity-tag ${severityColor(a.severity)}`}>{a.severity}</span></div>)}</div>}<button className="panel-bottom-link" onClick={()=>onNavigate('Live Alerts')}>Open alert console <ArrowUpRight size={13}/></button></section>
+      <section className="panel posture-card"><PanelTitle icon={Activity} title="Environment status" subtitle="Service health and readiness"/><div className="readiness-score"><div className="readiness-ring"><div><strong>{overview.hosts_total?Math.round(overview.hosts_online/overview.hosts_total*100):0}%</strong><span>HOST READY</span></div></div><div className="readiness-copy"><strong>Simulation foundation online</strong><p>The local API, synthetic sensors, event persistence, and live alert stream are available.</p><span className="ready-label"><span className="status-dot good"/> Core services available</span></div></div><div className="service-list"><ServiceLine label="API & persistence" state="ONLINE"/><ServiceLine label="Network model" state={network?'READY':'WAITING'}/><ServiceLine label="Decoy forge" state={overview.decoys_deployed>0?'ONLINE':'EMPTY'}/><ServiceLine label="Detection engine" state="ONLINE"/></div></section></div>
+    <div className="lower-grid"><section className="panel alerts-preview"><PanelTitle icon={AlertTriangle} title="Recent signals" subtitle="Latest backend-recorded alerts" action="View all"/>{alerts.length===0?<EmptyState title="Quiet by design" body="No alerts yet. Run a scenario or touch a decoy and detections will appear here. Nothing on this screen is pre-filled sample data."/>:<div className="alerts-list">{alerts.slice(0,4).map(a=><div className="alert-row" key={a.id}><span className={`severity-mark ${severityColor(a.severity)}`}/><div className="alert-copy"><strong>{a.title}</strong><span>{a.host_id??'Unknown host'} · {formatTime(a.timestamp)}</span></div><span className={`severity-tag ${severityColor(a.severity)}`}>{a.severity}</span></div>)}</div>}<button className="panel-bottom-link" onClick={()=>onNavigate('Live Alerts')}>Open alert console <ArrowUpRight size={13}/></button></section>
       <section className="panel host-preview"><PanelTitle icon={Database} title="Critical assets" subtitle="Highest-value hosts in the synthetic environment"/>{[...(network?.nodes??[])].sort((a,b)=>b.data_value-a.data_value).slice(0,4).map(host=><HostRow key={host.id} host={host}/>)}<button className="panel-bottom-link" onClick={()=>onNavigate('Live Network')}>View all hosts <ArrowUpRight size={13}/></button></section></div>
     <div className="phase-banner"><div className="phase-symbol"><Sparkles size={19}/></div><div><span>BUILD ROADMAP · PHASE 3 OF 5</span><strong>Decoy intelligence and live detection are operational.</strong><p>Incident reconstruction now connects persisted sensor evidence to timelines, supported ATT&CK mappings, and reports.</p></div><button onClick={()=>onNavigate('Decoy Lab')}>Explore Decoy Lab <ArrowUpRight size={14}/></button></div>
   </>

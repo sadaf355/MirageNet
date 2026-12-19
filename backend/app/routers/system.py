@@ -3,6 +3,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import Alert, Decoy, Incident, Node
 from app.schemas import HealthOut
+from app.security import Principal, require_admin, require_viewer
+from sqlalchemy import text
+from fastapi.responses import JSONResponse
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -17,8 +20,18 @@ def health(db: Session = Depends(get_db)):
             "adaption_mode": adaption_mode,
             "decoy_count": decoy_count}
 
+@router.get("/ready", include_in_schema=False)
+def ready(db: Session = Depends(get_db)):
+    """Readiness probe: the database must answer. Liveness stays on /api/health."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return {"status": "ready"}
+
+
 @router.get("/overview")
-def overview(db: Session = Depends(get_db)):
+def overview(_: Principal = Depends(require_viewer), db: Session = Depends(get_db)):
     return {
         "hosts_online": db.query(Node).filter(Node.status == "online").count(),
         "hosts_total": db.query(Node).count(),
@@ -33,7 +46,7 @@ def overview(db: Session = Depends(get_db)):
 
 
 @router.post("/reset")
-def reset_demo_state(db: Session = Depends(get_db)):
+def reset_demo_state(_: Principal = Depends(require_admin), db: Session = Depends(get_db)):
     """Reset simulator records and recreate a deterministic 60-decoy demo inventory."""
     from app.models import Event, Session as ActorSession
     from app.services.forge import forge_decoys

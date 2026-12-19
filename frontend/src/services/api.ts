@@ -14,6 +14,7 @@ export type Alert = {
   status: string; timestamp: string; evidence: Record<string, unknown>;
 }
 
+import { withToken } from './auth'
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 async function request<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`)
@@ -23,7 +24,7 @@ async function request<T>(path: string): Promise<T> {
 export const api = {
   health: () => request<{status:string; safety_mode:string}>('/api/health'),
   resetDemo: () => fetch(`${API_BASE}/api/reset`, {method:'POST'}).then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.detail ?? `API ${r.status}`); return data }),
-  alertSiemUrl: (id:string) => `${API_BASE}/api/alerts/${id}/siem`,
+  alertSiemUrl: (id:string) => withToken(`${API_BASE}/api/alerts/${id}/siem`),
   overview: () => request<Overview>('/api/overview'),
   network: () => request<Network>('/api/network'),
   alerts: () => request<Alert[]>('/api/alerts'),
@@ -31,7 +32,7 @@ export const api = {
   incidents: () => request<Array<{id:string;title:string;status:string;severity:string;started_at:string;summary:string;event_count:number}>>('/api/incidents'),
   reconstructIncident: (payload: {actor_id?:string; event_ids?:string[]}) => fetch(`${API_BASE}/api/incidents/reconstruct`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}).then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.detail ?? `API ${r.status}`); return data }),
   incident: (id:string) => request<IncidentDetail>(`/api/incidents/${id}`),
-  incidentReportUrl: (id:string, format:'md'|'json') => `${API_BASE}/api/incidents/${id}/report?format=${format}`,
+  incidentReportUrl: (id:string, format:'md'|'json') => withToken(`${API_BASE}/api/incidents/${id}/report?format=${format}`),
   sensorTouch: (payload: {decoy_id:string; actor_id:string; action:string; credential_used:boolean; breadcrumb_step:number; benign:boolean}) => fetch(`${API_BASE}/api/sensor/touch`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}).then(async r => { const data = await r.json(); if (!r.ok) throw new Error(data.detail ?? `API ${r.status}`); return data }),
 }
 

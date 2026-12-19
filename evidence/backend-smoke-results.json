@@ -1,7 +1,7 @@
 {
   "project": "MirageNet",
   "verification_type": "isolated backend API smoke test",
-  "generated_at_utc": "2026-10-25T07:08:52.319585+00:00",
+  "generated_at_utc": "2026-12-18T12:02:26.871991+00:00",
   "database": "temporary SQLite database; project database not modified",
   "result": "PASS",
   "checks_passed": 8,
@@ -50,7 +50,7 @@
       "database",
       "finance_hr"
     ],
-    "source_mode": "local_synthetic_fallback"
+    "source_mode": "cache"
   },
   "scenarios": [
     {
@@ -60,7 +60,7 @@
       "alerts_emitted": 3,
       "observed_detection_rate": 1.0,
       "timeline_step_f1": 1.0,
-      "time_to_first_alert_seconds": 0.00418,
+      "time_to_first_alert_seconds": 0.037081,
       "benign_high_severity_alerts": 0
     },
     {
@@ -70,7 +70,7 @@
       "alerts_emitted": 3,
       "observed_detection_rate": 1.0,
       "timeline_step_f1": 1.0,
-      "time_to_first_alert_seconds": 0.003832,
+      "time_to_first_alert_seconds": 0.035925,
       "benign_high_severity_alerts": 0
     },
     {
@@ -80,7 +80,7 @@
       "alerts_emitted": 3,
       "observed_detection_rate": 1.0,
       "timeline_step_f1": 1.0,
-      "time_to_first_alert_seconds": 0.00362,
+      "time_to_first_alert_seconds": 0.034158,
       "benign_high_severity_alerts": 0
     },
     {
@@ -89,7 +89,7 @@
       "events_emitted": 3,
       "alerts_emitted": 0,
       "observed_detection_rate": null,
-      "timeline_step_f1": 1.0,
+      "timeline_step_f1": null,
       "time_to_first_alert_seconds": null,
       "benign_high_severity_alerts": 0
     }
@@ -105,14 +105,14 @@
     },
     "measured": {
       "runs_total": 5,
-      "malicious_runs": 0,
-      "benign_runs": 0,
-      "mean_observed_detection_rate": null,
-      "event_level_precision": 0.0,
-      "event_level_recall": 0.0,
-      "timeline_step_f1": 0.0,
+      "malicious_runs": 4,
+      "benign_runs": 1,
+      "mean_observed_detection_rate": 1.0,
+      "event_level_precision": 1.0,
+      "event_level_recall": 1.0,
+      "timeline_step_f1": 1.0,
       "benign_high_severity_alerts": 0,
-      "time_to_first_alert_seconds": null,
+      "time_to_first_alert_seconds": 0.035301,
       "enticement_top10_pass_rate": 1.0
     },
     "enticement_queries": {
@@ -121,16 +121,28 @@
         "target_type_hits": 10,
         "pass": true,
         "ranked_decoy_ids": [
-          "decoy-679b9466ab7c",
-          "decoy-c638c3170e6f",
-          "decoy-9dcb441122fd",
-          "decoy-f33f8f3e739d",
-          "decoy-990377752c4f",
-          "decoy-d1b42a5ff8a6",
-          "decoy-d188ecb851de",
-          "decoy-cad6138440c2",
-          "decoy-3d8e392170b6",
-          "decoy-4b8ecdd59928"
+          "decoy-d5193dbaefe7",
+          "decoy-748faa4fef99",
+          "decoy-f63bafd06676",
+          "decoy-31678e0fd495",
+          "decoy-08509498fc54",
+          "decoy-4b00afaa9a64",
+          "decoy-b43322374d00",
+          "decoy-a79990ec20be",
+          "decoy-a3b2ba31c765",
+          "decoy-cb3ce38d89b0"
+        ],
+        "scores": [
+          0.049463,
+          0.048763,
+          0.041996,
+          0.041926,
+          0.027612,
+          0.027516,
+          0.026545,
+          0.026509,
+          0.024101,
+          0.023846
         ]
       },
       "finance_data": {
@@ -138,96 +150,187 @@
         "target_type_hits": 10,
         "pass": true,
         "ranked_decoy_ids": [
-          "decoy-ce9fa89e295a",
-          "decoy-a9d631bb4239",
-          "decoy-820fa927a6b3",
-          "decoy-c37249443a2d",
-          "decoy-2deb6b4fcff2",
-          "decoy-199e41f295c6",
-          "decoy-e9a9a029e6ad",
-          "decoy-bd8ce453d645",
-          "decoy-3127eb7b832e",
-          "decoy-a77f2b013966"
+          "decoy-6bca1c98ad7b",
+          "decoy-94c778e1aa00",
+          "decoy-263283de55c5",
+          "decoy-813d8d35265e",
+          "decoy-926c729f673a",
+          "decoy-668863aedcb5",
+          "decoy-91df444683cb",
+          "decoy-517027d0fee4",
+          "decoy-b14a30eec759",
+          "decoy-d6fed28e7f0e"
+        ],
+        "scores": [
+          0.093652,
+          0.093319,
+          0.080422,
+          0.079766,
+          0.045799,
+          0.04577,
+          0.044184,
+          0.044164,
+          0.029402,
+          0.029096
         ]
       },
       "configuration_and_api": {
         "top_10_count": 10,
-        "target_type_hits": 10,
+        "target_type_hits": 8,
         "pass": true,
         "ranked_decoy_ids": [
-          "decoy-698a4c6a7832",
-          "decoy-9118a34b38b9",
-          "decoy-922011fa9609",
-          "decoy-030bee78f691",
-          "decoy-70c54ddb9cd0",
-          "decoy-0819186bb94d",
-          "decoy-c527e7c5b7b8",
-          "decoy-d9dcbdc8e9f9",
-          "decoy-17327d9be611",
-          "decoy-03ba6a6f1175"
+          "decoy-d5193dbaefe7",
+          "decoy-748faa4fef99",
+          "decoy-5b6b2df5f6ee",
+          "decoy-6d6267e64029",
+          "decoy-3366fc269aff",
+          "decoy-c93ec7273a90",
+          "decoy-2eed66d60248",
+          "decoy-7cb3f519dfc5",
+          "decoy-04f2561110b1",
+          "decoy-92b4ca411a5a"
+        ],
+        "scores": [
+          0.100016,
+          0.098594,
+          0.052778,
+          0.052221,
+          0.036736,
+          0.036723,
+          0.036069,
+          0.035502,
+          0.032555,
+          0.032527
         ]
       }
     },
+    "scenario_results": [
+      {
+        "scenario": "benign-backup-noise",
+        "runs": 1,
+        "ground_truth": "benign",
+        "detection_rate": null,
+        "timeline_step_f1": null,
+        "false_positive_events": 0,
+        "missed_positive_events": 0
+      },
+      {
+        "scenario": "credential-lateral-movement",
+        "runs": 2,
+        "ground_truth": "malicious",
+        "detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
+        "false_positive_events": 0,
+        "missed_positive_events": 0
+      },
+      {
+        "scenario": "insider-data-theft",
+        "runs": 1,
+        "ground_truth": "malicious",
+        "detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
+        "false_positive_events": 0,
+        "missed_positive_events": 0
+      },
+      {
+        "scenario": "slow-scan-theft",
+        "runs": 1,
+        "ground_truth": "malicious",
+        "detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
+        "false_positive_events": 0,
+        "missed_positive_events": 0
+      }
+    ],
+    "confusion_matrix": {
+      "true_positive": 4,
+      "false_negative": 0,
+      "false_positive": 0,
+      "true_negative": 1,
+      "unit": "scenario run; positive means at least one alert was emitted"
+    },
+    "latency_distribution": [
+      {
+        "bucket": "<0.01s",
+        "count": 0
+      },
+      {
+        "bucket": "0.01\u20130.05s",
+        "count": 4
+      },
+      {
+        "bucket": "0.05\u20130.1s",
+        "count": 0
+      },
+      {
+        "bucket": "0.1\u20130.5s",
+        "count": 0
+      },
+      {
+        "bucket": "\u22650.5s",
+        "count": 0
+      }
+    ],
     "runs": [
       {
-        "run_id": "run-79bd58743358",
+        "run_id": "run-fdb159ad9b6e",
         "scenario": "credential-lateral-movement",
-        "ground_truth": null,
+        "ground_truth": "malicious",
         "events": 3,
-        "true_positive_events": 0,
-        "false_positive_events": 3,
+        "true_positive_events": 3,
+        "false_positive_events": 0,
         "missed_positive_events": 0,
-        "observed_detection_rate": null,
-        "timeline_step_f1": null,
+        "observed_detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
         "benign_high_severity_alerts": 0,
-        "time_to_first_alert_seconds": null
+        "time_to_first_alert_seconds": 0.034041
       },
       {
-        "run_id": "run-72db00444f44",
+        "run_id": "run-f5e26504b04a",
         "scenario": "slow-scan-theft",
-        "ground_truth": null,
+        "ground_truth": "malicious",
         "events": 3,
-        "true_positive_events": 0,
-        "false_positive_events": 3,
+        "true_positive_events": 3,
+        "false_positive_events": 0,
         "missed_positive_events": 0,
-        "observed_detection_rate": null,
-        "timeline_step_f1": null,
+        "observed_detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
         "benign_high_severity_alerts": 0,
-        "time_to_first_alert_seconds": null
+        "time_to_first_alert_seconds": 0.034158
       },
       {
-        "run_id": "run-4dd7a1d1d898",
+        "run_id": "run-ec30ee7aea07",
+        "scenario": "credential-lateral-movement",
+        "ground_truth": "malicious",
+        "events": 3,
+        "true_positive_events": 3,
+        "false_positive_events": 0,
+        "missed_positive_events": 0,
+        "observed_detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
+        "benign_high_severity_alerts": 0,
+        "time_to_first_alert_seconds": 0.035925
+      },
+      {
+        "run_id": "run-b5f112999ce9",
         "scenario": "insider-data-theft",
-        "ground_truth": null,
+        "ground_truth": "malicious",
         "events": 3,
-        "true_positive_events": 0,
-        "false_positive_events": 3,
+        "true_positive_events": 3,
+        "false_positive_events": 0,
         "missed_positive_events": 0,
-        "observed_detection_rate": null,
-        "timeline_step_f1": null,
+        "observed_detection_rate": 1.0,
+        "timeline_step_f1": 1.0,
         "benign_high_severity_alerts": 0,
-        "time_to_first_alert_seconds": null
+        "time_to_first_alert_seconds": 0.037081
       },
       {
-        "run_id": "run-27518ca6cb9a",
+        "run_id": "run-5324442e01d6",
         "scenario": "benign-backup-noise",
-        "ground_truth": null,
+        "ground_truth": "benign",
         "events": 3,
         "true_positive_events": 0,
         "false_positive_events": 0,
-        "missed_positive_events": 0,
-        "observed_detection_rate": null,
-        "timeline_step_f1": null,
-        "benign_high_severity_alerts": 0,
-        "time_to_first_alert_seconds": null
-      },
-      {
-        "run_id": "run-1d1bac459eda",
-        "scenario": "credential-lateral-movement",
-        "ground_truth": null,
-        "events": 3,
-        "true_positive_events": 0,
-        "false_positive_events": 3,
         "missed_positive_events": 0,
         "observed_detection_rate": null,
         "timeline_step_f1": null,
@@ -237,9 +340,10 @@
     ],
     "notes": [
       "Targets are acceptance criteria, not measured values.",
-      "F1 is event/step-level precision-recall over persisted synthetic scenario events; it is not a real-world efficacy estimate.",
+      "Timeline F1 is ordered matching against data/scenarios ground truth by event type, host, and ATT&CK technique; benign runs have no positive timeline F1 and show n/a.",
       "Latency measures scenario-run wall-clock time from run start to first generated alert; it is not sensor-to-alert production latency.",
-      "Enticement ranking is a deterministic heuristic over synthetic decoy types and scores, not an external attacker study.",
+      "Enticement ranking is TF-IDF cosine similarity over persisted artifact text and attacker queries; it is not an external attacker study.",
+      "Confusion matrix is run-level: a malicious run is detected if any alert is emitted; a benign run is a false positive if any alert is emitted.",
       "All scenarios are synthetic and run locally; repeat from a clean database for comparable evaluation."
     ]
   },

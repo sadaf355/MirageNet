@@ -1,0 +1,11 @@
+# SITE_ADDRESS e.g. miragenet.example.com  (Caddy obtains and renews the TLS certificate automatically)
+{$SITE_ADDRESS} {
+	encode gzip
+	@api path /api/* /ws/* /c/* /docs /openapi.json /metrics /admin /backup.zip /.env /.git/config /server-status /wp-login.php /phpinfo.php
+	handle @api {
+		reverse_proxy backend:8000
+	}
+	handle {
+		reverse_proxy frontend:80
+	}
+}

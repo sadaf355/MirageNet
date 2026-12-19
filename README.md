@@ -1,6 +1,27 @@
 # MirageNet
 
-MirageNet is a **sandbox-only cyber deception simulator**. It generates fictional decoy artifacts, records simulated file/auth/endpoint activity through a shared sensor pipeline, streams alerts over WebSockets, and reconstructs scenario timelines against ordered ground truth. It does not access real files, execute shell commands, scan networks, or use real credentials.
+> **Live demo:** [https://mirage-net.vercel.app](https://mirage-net.vercel.app) (use the "Explore the live demo" button) · **API:** [https://miragenet.onrender.com](https://miragenet.onrender.com) · **Walkthrough:** [evidence/demo.gif](evidence/demo.gif) · **Stack:** FastAPI, React + TypeScript, PostgreSQL (Neon), Render, Vercel
+
+![MirageNet walkthrough](evidence/demo.gif)
+
+```mermaid
+flowchart LR
+  P[Org profile] --> F[Decoy Forge<br/>Adaption + cache]
+  F --> PL[Placement planner]
+  SIM[Scenarios / Play mode] --> S[Sensor API]
+  AG[Host agent] --> S
+  CAN[Canary tokens] --> S
+  HON[Honey accounts and endpoints] --> S
+  S --> C[Correlation<br/>sessions, scoring, allow-list, dedup]
+  C --> DB[(Postgres)]
+  C --> WS[WebSocket alerts]
+  C --> T[Timeline + ATT&CK + report]
+  WS --> UI[React dashboard]
+  T --> UI
+```
+
+
+MirageNet is a **cyber deception platform with a sandboxed simulator**. In demo mode (the default) everything is synthetic and local. With the Phase 11 sensors enabled it can also watch real decoy files, canary links and honey accounts that *you* deploy. It generates fictional decoy artifacts, records simulated file/auth/endpoint activity through a shared sensor pipeline, streams alerts over WebSockets, and reconstructs scenario timelines against ordered ground truth. The simulator does not access real files, execute shell commands, scan networks, or use real credentials; the real-world sensors only observe decoys you plant yourself (see `docs/SENSORS.md`).
 
 ## Requirements
 - Python 3.11 recommended
@@ -34,19 +55,36 @@ Open the URL printed by Vite. If the API is hosted elsewhere, set `VITE_API_BASE
 4. Run the scenario suite in Evaluation Lab, including imperfect replays and benign controls.
 5. Inspect incidents and export Markdown/JSON reports.
 
+## Production hardening, real sensors and detection tuning (Phases 10-12)
+
+**Phase 10 - hardening.** Login with roles (viewer < analyst < admin) and host-scoped sensor API keys; enforced automatically when `APP_ENV=production` (the server refuses to start with the default secret, `CORS_ORIGINS=*` or no admin password). Rate limits on login and public lure endpoints, request-size limit, security headers, structured JSON logs, request IDs, `/metrics` (Prometheus), `/api/ready`, Alembic migrations, Postgres support, optional Redis alert fan-out for multiple workers, CI workflow, non-root Docker image. See `docs/DEPLOY.md`.
+
+**Phase 11 - real sensors.** Canary tokens (URL / document pixel / DNS), a host agent (`agent/miragenet_agent.py`, inotify on Linux) that plants decoy files and reports open/read/modify/delete with process and user, honey accounts fed by sshd auth logs or any forwarder, extra honey HTTP endpoints, and client-IP attribution behind trusted proxies. See `docs/SENSORS.md`.
+
+**Phase 12 - detection quality.** Actors derived from telemetry (IP / OS user) instead of a client field, tunable scoring weights and thresholds, an allow-list (IP, CIDR, actor, user, process, user-agent, with expiry and built-in link-preview bots), alert de-duplication for real sensors, true/false-positive feedback that can allow-list the source and produces an advisory weight suggestion, and an expanded ATT&CK rule table.
+
+Quick start with login enabled locally:
+```bash
+cd backend
+AUTH_ENABLED=true ADMIN_PASSWORD='choose-a-long-password' uvicorn app.main:app --reload
+```
+Then sign in as `admin`, open **Sensors**, create a canary or an agent key.
+
 ## Ground truth and evaluation
 Ordered step definitions are in `data/scenarios/*.json`. Scenario steps use simulated timestamps separated by two minutes. The API reports ordered event/host/technique matching metrics alongside observed alerts. These are simulator metrics, not claims about real-world detection performance. The eight-query TF-IDF score is a heuristic ranking signal, not a calibrated probability.
 
 ## Tests
 ```bash
 cd backend
+pip install -r requirements-dev.txt
 PYTHONPATH=. pytest -q
 PYTHONPATH=. python scripts/smoke_test.py
+python scripts/eval_attack_map.py --sessions 300   # ATT&CK rule regression harness (self-authored labels)
 ```
 The smoke test uses a temporary SQLite database and asserts the main workflows, ground-truth matching, and low-severity slow-scan discovery behavior.
 
 ## Safety boundaries
-All hostnames, files, tokens, events, and scenario actions are fictional and local to the simulator. No real operating-system filesystem or network activity is performed.
+In demo mode all hostnames, files, tokens, events and scenario actions are fictional and local to the simulator; no real operating-system filesystem or network activity is performed. The host agent writes only inside the directory you give it (`--root`), refuses manifest paths that escape it, and sends metadata only. Deploy real sensors only on systems you are authorised to monitor.
 
 ## Demo-ready operator UI
 
@@ -100,36 +138,48 @@ For reproducible offline evaluation, use the labelled local session fixtures and
 
 ## Honest limitations
 
-- Adaption invent jobs were not completed locally due to API credit constraints (402 responses). The dataset ID `804c2643-496f-4951-9ff8-f7814c73071b` is user-provided evidence. Cache row quality scores are a local rubric, not Adaption row-level scores. See `data/adaption_evidence/job_manifest.json` and `backend/evidence/ADAPTION_USAGE.md` for details.
+- Adaption invent jobs were not completed locally due to API credit constraints (402 responses). The dataset ID `804c2643-496f-4951-9ff8-f7814c73071b` is user-provided evidence. Cache row quality scores are a local rubric, not Adaption row-level scores. See `data/adaption_evidence/job_manifest.json` and `evidence/ADAPTION_USAGE.md` for details.
 - The executive-summary paragraph in incident reports uses a plain template by default. Set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the backend environment to enable LLM generation; the template is always the fallback.
 - Auto burn-and-rotate fires at a synthetic enticement threshold of 0.80 and replaces the decoy token in Live Alerts. Both operate only on fictional MirageNet data.
+
+## Screenshots
+
+| Overview | Live Network |
+| --- | --- |
+| ![Overview](evidence/screenshots/overview.png) | ![Live Network](evidence/screenshots/live_network.png) |
+
+| Decoy Lab | Live Alerts (expanded) |
+| --- | --- |
+| ![Decoy Lab](evidence/screenshots/decoy_lab.png) | ![Live Alerts](evidence/screenshots/live_alerts.png) |
+
+| Incident story | Sensors & tuning |
+| --- | --- |
+| ![Incident story](evidence/screenshots/incidents.png) | ![Sensors](evidence/screenshots/sensors.png) |
+
+| Evaluation Lab |
+| --- |
+| ![Evaluation Lab](evidence/screenshots/evaluation_lab.png) |
 
 ## Repository layout
 
 ```
 MirageNet/
 ├── backend/
-│   ├── app/            # FastAPI application
-│   ├── scripts/        # smoke_test.py, run_adaption_live.py
+│   ├── app/            # FastAPI application (routers, services, security, observability)
+│   ├── alembic/        # database migrations (0001 baseline, 0002 auth/sensors/tuning)
+│   ├── scripts/        # smoke_test.py, run_adaption_live.py, eval_attack_map.py
 │   ├── tests/          # pytest suite
-│   ├── evidence/       # ADAPTION_USAGE.md (referenced by backend Dockerfile)
-│   └── requirements.txt
-├── data/
-│   ├── decoys.jsonl             # decoy cache (source of truth)
-│   ├── network.json             # topology
-│   ├── org_profiles/            # Northwind Logistics profile
-│   ├── scenarios/               # ground-truth evaluation scenarios
-│   └── adaption_evidence/       # Adaption SDK evidence artefacts
-├── evidence/           # smoke results, screenshots, SIEM sample
-├── frontend/
-│   ├── src/            # React + TypeScript UI
-│   ├── index.html
-│   ├── vite.config.ts
-│   └── .env.example    # VITE_API_BASE_URL, VITE_WS_BASE_URL
-├── .env.example        # ADAPTION_API_KEY, DATABASE_URL, CORS_ORIGINS, etc.
-├── Dockerfile          # root build (backend + data, used by Render)
-├── docker-compose.yml
-├── render.yaml
-├── railway.json
+│   ├── requirements.txt / requirements-dev.txt
+├── agent/              # host agent + README (decoy planting, file-access sensor, auth-log tail)
+├── data/               # decoy cache, topology, org profile, scenarios, Adaption evidence
+├── docs/               # SENSORS.md, DEPLOY.md
+├── evidence/           # smoke results, 1440x900 screenshots, demo.gif, SIEM sample, ADAPTION_USAGE.md
+├── frontend/           # React + TypeScript UI (login gate, Sensors screen)
+├── .github/workflows/ci.yml
+├── Dockerfile / docker-entrypoint.sh      # API image (runs migrations, non-root)
+├── docker-compose.yml                     # local demo stack
+├── docker-compose.prod.yml / Caddyfile    # TLS + Postgres + Redis production stack
+├── .env.example / .env.production.example
+├── render.yaml / railway.json
 └── start.sh / start.ps1
 ```
