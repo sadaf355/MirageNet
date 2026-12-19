@@ -162,9 +162,9 @@ def resolve_principal(request: HTTPConnection, db: Session) -> Principal | None:
 
 
 def get_principal(request: HTTPConnection, db: Session = Depends(get_db)) -> Principal:
-    if not settings.auth_required:
-        return Principal("anonymous", "auth-disabled", "admin")
     principal = resolve_principal(request, db)
+    if not settings.auth_required:
+        return principal or Principal("anonymous", "auth-disabled", "admin")
     if principal is None:
         raise HTTPException(status_code=401, detail="Authentication required",
                             headers={"WWW-Authenticate": "Bearer"})
