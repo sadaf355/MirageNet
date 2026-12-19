@@ -67,7 +67,12 @@ def test_siem_export_returns_normalized_alert_payload(client):
     assert payload['alert']['id'] == run['alert_ids'][0]
 
 def test_reset_clears_history_and_seeds_deployed_demo_decoys(client):
-    client.post('/api/scenarios/insider-data-theft/run')
+    run = client.post('/api/scenarios/insider-data-theft/run').json()
+    feedback = client.post(
+        f"/api/alerts/{run['alert_ids'][0]}/feedback",
+        json={"verdict": "benign_expected", "note": "reset fixture"},
+    )
+    assert feedback.status_code == 200
     response = client.post('/api/reset')
     assert response.status_code == 200
     assert response.json()['decoys_deployed'] == 60
