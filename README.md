@@ -21,7 +21,7 @@ flowchart LR
 ```
 
 
-MirageNet is a **cyber deception platform with a sandboxed simulator**. In demo mode (the default) everything is synthetic and local. With the Phase 11 sensors enabled it can also watch real decoy files, canary links and honey accounts that *you* deploy. It generates fictional decoy artifacts, records simulated file/auth/endpoint activity through a shared sensor pipeline, streams alerts over WebSockets, and reconstructs scenario timelines against ordered ground truth. The simulator does not access real files, execute shell commands, scan networks, or use real credentials; the real-world sensors only observe decoys you plant yourself (see `docs/SENSORS.md`).
+MirageNet is a **cyber deception platform with a sandboxed simulator**. In demo mode (the default) everything is synthetic and local. With real sensors enabled it can also watch real decoy files, canary links and honey accounts that *you* deploy. It generates fictional decoy artifacts, records simulated file/auth/endpoint activity through a shared sensor pipeline, streams alerts over WebSockets, and reconstructs scenario timelines against ordered ground truth. The simulator does not access real files, execute shell commands, scan networks, or use real credentials; the real-world sensors only observe decoys you plant yourself (see `docs/SENSORS.md`).
 
 ## Requirements
 - Python 3.11 recommended
@@ -55,13 +55,13 @@ Open the URL printed by Vite. If the API is hosted elsewhere, set `VITE_API_BASE
 4. Run the scenario suite in Evaluation Lab, including imperfect replays and benign controls.
 5. Inspect incidents and export Markdown/JSON reports.
 
-## Production hardening, real sensors and detection tuning (Phases 10-12)
+## Production hardening, real sensors and detection tuning
 
-**Phase 10 - hardening.** Login with roles (viewer < analyst < admin) and host-scoped sensor API keys; enforced automatically when `APP_ENV=production` (the server refuses to start with the default secret, `CORS_ORIGINS=*` or no admin password). Rate limits on login and public lure endpoints, request-size limit, security headers, structured JSON logs, request IDs, `/metrics` (Prometheus), `/api/ready`, Alembic migrations, Postgres support, optional Redis alert fan-out for multiple workers, CI workflow, non-root Docker image. See `docs/DEPLOY.md`.
+- **Hardening:** Login with roles (viewer < analyst < admin) and host-scoped sensor API keys; enforced automatically when `APP_ENV=production` (the server refuses to start with the default secret, `CORS_ORIGINS=*` or no admin password). Rate limits on login and public lure endpoints, request-size limit, security headers, structured JSON logs, request IDs, `/metrics` (Prometheus), `/api/ready`, Alembic migrations, Postgres support, optional Redis alert fan-out for multiple workers, CI workflow, non-root Docker image. See `docs/DEPLOY.md`.
 
-**Phase 11 - real sensors.** Canary tokens (URL / document pixel / DNS), a host agent (`agent/miragenet_agent.py`, inotify on Linux) that plants decoy files and reports open/read/modify/delete with process and user, honey accounts fed by sshd auth logs or any forwarder, extra honey HTTP endpoints, and client-IP attribution behind trusted proxies. See `docs/SENSORS.md`.
+- **Real sensors:** Canary tokens (URL / document pixel / DNS), a host agent (`agent/miragenet_agent.py`, inotify on Linux) that plants decoy files and reports open/read/modify/delete with process and user, honey accounts fed by sshd auth logs or any forwarder, extra honey HTTP endpoints, outbound webhook/Slack notifications, and client-IP attribution behind trusted proxies. See `docs/SENSORS.md`.
 
-**Phase 12 - detection quality.** Actors derived from telemetry (IP / OS user) instead of a client field, tunable scoring weights and thresholds, an allow-list (IP, CIDR, actor, user, process, user-agent, with expiry and built-in link-preview bots), alert de-duplication for real sensors, true/false-positive feedback that can allow-list the source and produces an advisory weight suggestion, and an expanded ATT&CK rule table.
+- **Detection quality:** Actors derived from telemetry (IP / OS user) instead of a client field, tunable scoring weights and thresholds, an allow-list (IP, CIDR, actor, user, process, user-agent, with expiry and built-in link-preview bots), alert de-duplication for real sensors, true/false-positive feedback that can allow-list the source and produces an advisory weight suggestion, and an expanded ATT&CK rule table.
 
 Quick start with login enabled locally:
 ```bash
