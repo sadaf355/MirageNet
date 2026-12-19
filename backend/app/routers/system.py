@@ -48,10 +48,10 @@ def overview(_: Principal = Depends(require_viewer), db: Session = Depends(get_d
 @router.post("/reset")
 def reset_demo_state(_: Principal = Depends(require_admin), db: Session = Depends(get_db)):
     """Reset simulator records and recreate a deterministic 60-decoy demo inventory."""
-    from app.models import Event, Session as ActorSession
+    from app.models import AlertFeedback, Event, Session as ActorSession
     from app.services.forge import forge_decoys
     # Delete dependent history first; hosts remain stable and are reseeded if missing.
-    for model in (Alert, Incident, Event, ActorSession, Decoy):
+    for model in (AlertFeedback, Alert, Incident, Event, ActorSession, Decoy):
         db.query(model).delete(synchronize_session=False)
     db.commit()
     from app.seed import seed_nodes

@@ -132,15 +132,19 @@ jobs:
 
           TMPDIR=$(mktemp -d)
           python agent/miragenet_agent.py --server http://127.0.0.1:8000 --api-key "$KEY" --root "$TMPDIR" plant
-          python agent/miragenet_agent.py --server http://127.0.0.1:8000 --api-key "$KEY" --root "$TMPDIR" run &
+          python -u agent/miragenet_agent.py --server http://127.0.0.1:8000 --api-key "$KEY" --root "$TMPDIR" run >agent.log 2>&1 &
           AGENT_PID=$!
+          for i in $(seq 1 30); do
+            if grep -q "watching " agent.log 2>/dev/null; then break; fi
+            sleep 0.5
+          done
+          cat agent.log
           sleep 3
 
           # Cat a planted decoy file and wait for agent to flush
           PLANTED=$(find "$TMPDIR" -type f ! -name ".miragenet_state.json" | head -n 1)
           test -n "$PLANTED"
           cat "$PLANTED" >/dev/null
-          sleep 2
 
           # Exercise canary, honey account, GET /.env, and repeat-hit deduplication
           AGENT_KEY="$KEY" python - <<'PY'
@@ -159,10 +163,16 @@ jobs:
               with urllib.request.urlopen(r, timeout=10) as resp:
                   return resp.status, resp.read()
 
-          # 1. Assert agent alert
-          _, raw = req("GET", "/api/alerts?limit=50")
-          alerts = json.loads(raw)
-          assert any((a.get("evidence") or {}).get("source") == "agent" for a in alerts), f"no agent alert in {alerts}"
+          # 1. Assert agent alert (poll up to 5s for async flush)
+          agent_alerts = []
+          for _ in range(10):
+              _, raw = req("GET", "/api/alerts?limit=50")
+              alerts = json.loads(raw)
+              agent_alerts = [a for a in alerts if (a.get("evidence") or {}).get("source") == "agent"]
+              if agent_alerts:
+                  break
+              time.sleep(0.5)
+          assert agent_alerts, f"no agent alert in {alerts}"
 
           # 2. Canary + repeat hit deduplication
           _, raw = req("POST", "/api/canary", {"label": "ci-canary", "kind": "url", "host_id": "web-01"})
